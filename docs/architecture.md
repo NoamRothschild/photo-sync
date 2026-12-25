@@ -21,6 +21,7 @@ Send photos from an Android phone to this PC's clipboard (or a folder) over Tail
 
 - No password: every device on the tailnet is trusted. The service listens only on the Tailscale address.
 - Clipboard takes exactly one image: rotated upright, long edge at most 2500px, PNG, metadata removed.
+  Shrunk further if the PNG exceeds 5 MB, because cliphist silently drops larger items.
 - Store keeps the received bytes, named by arrival time. It never overwrites or deletes stored files,
   and a batch appears only once it has arrived completely.
 - The phone deletes an outbox image only after the PC confirms it. Retries are always manual.

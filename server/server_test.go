@@ -198,3 +198,25 @@ func TestToPNGRotatesShrinksAndDropsMetadata(t *testing.T) {
 	}
 	expect(t, identify(out), "PNG 1875x2500 orientation=TopLeft gps=")
 }
+
+func TestToPNGFitsClipboardHistory(t *testing.T) {
+	if _, err := exec.LookPath("magick"); err != nil {
+		t.Skip("magick not installed")
+	}
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "in"), filepath.Join(dir, "out")
+	if msg, err := exec.Command("magick", "-size", "2600x1950", "-seed", "1", "plasma:blue-green",
+		"jpg:"+in).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, msg)
+	}
+	if err := toPNG(upload{in, "jpg"}, out); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() > maxPNGBytes {
+		t.Fatalf("PNG is %d bytes", info.Size())
+	}
+}

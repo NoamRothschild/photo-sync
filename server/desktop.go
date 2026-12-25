@@ -9,17 +9,30 @@ import (
 	"time"
 )
 
-// toPNG writes an upright, reasonably sized PNG without metadata (including
-// GPS), keeping the colour profile.
+// cliphist silently drops anything larger than 5 MB.
+const maxPNGBytes = 5_000_000
+
+// toPNG writes an upright PNG without metadata (including GPS), keeping the
+// colour profile. The long edge is at most 2500px, or less if a detailed photo
+// would otherwise be too big for the clipboard history.
 func toPNG(u upload, out string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "magick", u.format+":"+u.path+"[0]",
-		"-auto-orient", "-resize", "2500x2500>", "+profile", "!icc,*",
-		"-define", "png:exclude-chunks=eXIf,tEXt,zTXt,iTXt,date",
-		"-define", "png:compression-level=4", "png:"+out)
-	if msg, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("convert %s image: %w: %s", u.format, err, msg)
+	for _, edge := range []int{2500, 2048, 1600, 1280} {
+		cmd := exec.CommandContext(ctx, "magick", u.format+":"+u.path+"[0]",
+			"-auto-orient", "-resize", fmt.Sprintf("%dx%d>", edge, edge), "+profile", "!icc,*",
+			"-define", "png:exclude-chunks=eXIf,tEXt,zTXt,iTXt,date",
+			"-define", "png:compression-level=4", "png:"+out)
+		if msg, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("convert %s image: %w: %s", u.format, err, msg)
+		}
+		info, err := os.Stat(out)
+		if err != nil {
+			return err
+		}
+		if info.Size() <= maxPNGBytes {
+			break
+		}
 	}
 	return nil
 }
