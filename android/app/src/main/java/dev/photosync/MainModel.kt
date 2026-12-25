@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,7 +25,7 @@ const val DEFAULT_HOST = "100.127.135.87"
 const val DEFAULT_PORT = 8787
 
 /** The outcome of the last action. */
-class Notice(val text: String, val ok: Boolean)
+class Notice(val title: String, val detail: String?, val ok: Boolean)
 
 class MainModel(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -42,6 +43,9 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
     var link by mutableStateOf(Link.CHECKING)
         private set
     var busy by mutableStateOf(false)
+        private set
+    /** Share of the current send that has been uploaded. */
+    var progress by mutableFloatStateOf(0f)
         private set
     var notice by mutableStateOf<Notice?>(null)
         private set
@@ -62,8 +66,8 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** Reports a problem. */
-    fun say(text: String) {
-        notice = Notice(text, ok = false)
+    fun say(title: String, detail: String? = null) {
+        notice = Notice(title, detail, ok = false)
     }
 
     fun check() {
@@ -99,7 +103,7 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: Exception) { // providers in other apps can throw anything
-                say("Couldn't read the image: ${e.message}")
+                say("Couldn't read the image", e.message)
                 return@launch
             }
             if (batch.mode == null) tooMany = batch else deliver(batch)
@@ -134,24 +138,25 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun deliver(batch: Batch) = sending.withLock {
         busy = true
+        progress = 0f
         notice = null
         val pc = Pc(host, port)
         try {
-            val done = withContext(Dispatchers.IO) {
+            notice = withContext(Dispatchers.IO) {
                 val target = batch.mode ?: Mode.STORE
                 val count = batch.images.size
-                pc.send(batch, target)
+                pc.send(batch, target) { progress = it }
                 outbox.remove(batch)
-                when {
-                    target == Mode.CLIPBOARD -> "Copied to the PC's clipboard"
-                    count == 1 -> "Stored 1 photo on the PC"
-                    else -> "Stored $count photos on the PC"
+                if (target == Mode.CLIPBOARD) {
+                    Notice("Copied to clipboard", "Paste it anywhere on your PC.", ok = true)
+                } else {
+                    val photos = if (count == 1) "1 photo" else "$count photos"
+                    Notice("Stored $photos", "Saved in Documents/photo-sync.", ok = true)
                 }
             }
-            notice = Notice(done, ok = true)
             link = Link.CONNECTED
         } catch (e: IOException) {
-            say("Not sent: ${e.message ?: "connection lost"}")
+            say("Not sent", e.message ?: "The connection was lost.")
             check()
         } finally {
             busy = false

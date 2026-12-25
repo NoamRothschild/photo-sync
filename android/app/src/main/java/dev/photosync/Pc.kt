@@ -30,8 +30,11 @@ class Pc(host: String, port: Int) {
         false
     }
 
-    /** Throws IOException unless the PC confirms the whole batch. */
-    fun send(batch: Batch, mode: Mode) {
+    /**
+     * Throws IOException unless the PC confirms the whole batch. [onProgress] gets the share
+     * uploaded; at 1 the PC may still be working on it.
+     */
+    fun send(batch: Batch, mode: Mode, onProgress: (Float) -> Unit = {}) {
         val boundary = "photo-sync-${batch.id}"
         val c = open("/v1/images?mode=${mode.name.lowercase()}", readTimeout = 90_000)
         try {
@@ -42,12 +45,24 @@ class Pc(host: String, port: Int) {
             c.setRequestProperty("X-Send-Id", batch.id)
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             c.outputStream.use { out ->
-                for (image in batch.images) {
+                val images = batch.images
+                val total = images.sumOf { it.length() }.coerceAtLeast(1)
+                val buffer = ByteArray(64 * 1024)
+                var sent = 0L
+                for (image in images) {
                     out.write(
                         ("--$boundary\r\nContent-Disposition: form-data; name=\"image\"; " +
                             "filename=\"${image.name}\"\r\n\r\n").toByteArray()
                     )
-                    image.inputStream().use { it.copyTo(out) }
+                    image.inputStream().use { input ->
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            sent += n
+                            onProgress(sent.toFloat() / total)
+                        }
+                    }
                     out.write("\r\n".toByteArray())
                 }
                 out.write("--$boundary--\r\n".toByteArray())

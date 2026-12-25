@@ -27,4 +27,5 @@ Send photos from an Android phone to this PC's clipboard (or a folder) over Tail
 - The phone deletes an outbox image only after the PC confirms it. Retries are always manual.
 - The toggle starts at Clipboard. "Store all" in the multiple-image warning applies to that batch only.
 - Gallery images may arrive without GPS data because Android can remove it. Not worked around.
+- The look is "Quiet dark, rows": grouped cards, Inter, one indigo action. Colours live in `Style.kt`.
 - The app uses the system camera and photo picker, so it needs no camera or storage permission.

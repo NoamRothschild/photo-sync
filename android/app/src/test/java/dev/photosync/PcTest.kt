@@ -30,7 +30,10 @@ class PcTest {
 
         val jpeg = byteArrayOf(-1, -40, -1, -32) + ByteArray(3_000_000) { it.toByte() }
         val good = batch(jpeg, jpeg)
-        pc.send(good, Mode.STORE)
+        val progress = mutableListOf<Float>()
+        pc.send(good, Mode.STORE) { progress += it }
+        assertEquals(progress.sorted(), progress)
+        assertEquals(1f, progress.last())
         pc.send(good, Mode.STORE) // a retry must not store it again
 
         val refused = assertThrows(IOException::class.java) {
