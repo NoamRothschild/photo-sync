@@ -1,7 +1,6 @@
 // Command photo-sync receives images over Tailscale and puts them on the
 // clipboard or in a folder.
-//
-// Opened without arguments it installs itself, or runs if already installed.
+// windows/install.ps1 sets it up.
 package main
 
 import (
@@ -9,39 +8,19 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"golang.org/x/sys/windows"
 )
 
 func main() {
-	self, err := os.Executable()
-	if err != nil {
-		log.Fatal(err)
-	}
-	args := os.Args[1:]
-	switch {
-	case len(args) > 0 && args[0] == "uninstall":
-		uninstall()
-	case len(args) > 0 && args[0] == "run":
-		run(args[1:])
-	case strings.EqualFold(self, appExe()):
-		run(nil)
-	default:
-		install()
-	}
-}
-
-func run(args []string) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		log.Fatal(err)
 	}
-	flags := flag.NewFlagSet("run", flag.ExitOnError)
-	addr := flags.String("addr", "", "address to listen on (default: this computer's Tailscale address, port "+defaultPort+")")
+	addr := flag.String("addr", "", "address to listen on (default: this computer's Tailscale address, port "+defaultPort+")")
 	// Not Documents: OneDrive often uploads that.
-	dir := flags.String("store", filepath.Join(home, "photo-sync"), "folder for stored images")
-	flags.Parse(args)
+	dir := flag.String("store", filepath.Join(home, "photo-sync"), "folder for stored images")
+	flag.Parse()
 
 	// One copy per user session. Windows releases the mutex when we exit.
 	if _, err := windows.CreateMutex(nil, false, utf16(`Local\photo-sync`)); err == windows.ERROR_ALREADY_EXISTS {
@@ -51,7 +30,8 @@ func run(args []string) {
 	store, err := newStore(*dir)
 	if err != nil {
 		log.Print(err)
-		say("photo-sync can't use its photos folder.\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+		text := "photo-sync can't use its photos folder.\n\n" + err.Error()
+		windows.MessageBox(0, utf16(text), utf16("photo-sync"), windows.MB_OK|windows.MB_ICONERROR)
 		return
 	}
 	var t *tray

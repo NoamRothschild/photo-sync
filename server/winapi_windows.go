@@ -20,7 +20,6 @@ var (
 	pDestroyWindow         = user32.NewProc("DestroyWindow")
 	pDispatchMessage       = user32.NewProc("DispatchMessageW")
 	pEmptyClipboard        = user32.NewProc("EmptyClipboard")
-	pFindWindow            = user32.NewProc("FindWindowW")
 	pGetCursorPos          = user32.NewProc("GetCursorPos")
 	pGetMessage            = user32.NewProc("GetMessageW")
 	pGetSystemMetrics      = user32.NewProc("GetSystemMetrics")

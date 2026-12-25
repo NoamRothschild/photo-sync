@@ -13,12 +13,18 @@ Needs Go, ImageMagick and wl-clipboard.
 
 ## Windows
 
-    ./server/build-windows.sh               # makes server/photo-sync.exe, from Linux or Windows
+    ./server/build-windows.sh               # fills server/dist, from Linux or Windows
 
-Open `photo-sync.exe` on the Windows PC to install or update it. Remove it from Windows' installed apps list.
+Put the three files from `server/dist` in one folder on the Windows PC. In PowerShell as administrator, in that folder:
+
+    Set-ExecutionPolicy -Scope Process RemoteSigned   # allows local scripts in this window only
+    .\install.ps1                                     # or .\uninstall.ps1
+
+Then open photo-sync from the Start menu. After that it starts at sign-in.
+
 Logs are in `%LOCALAPPDATA%\photo-sync`. To run the tests under Wine:
 
-    cd server && GOOS=windows go test -exec wine ./...
+    cd server && GOOS=windows go test -exec wine .
 
 ## Phone
 

@@ -5,4 +5,4 @@ local.properties
 .idea/
 *.apk
 .kotlin/
-/server/*.exe
+/server/dist/

@@ -34,8 +34,9 @@ Send photos from an Android phone to a computer's clipboard (or a folder) over T
   and a batch appears only once it has arrived completely.
   - Linux: `~/Documents/photo-sync`. Windows: `%USERPROFILE%\photo-sync`, outside what OneDrive usually uploads.
 - Windows: runs in the user's session, since services cannot reach the clipboard. Native tray menu and
-  notifications. The exe installs itself per user. Only the firewall rule needs an administrator, once: it
-  allows port 8787 between Tailscale addresses, and is added by netsh so photo-sync never runs elevated.
+  notifications. The exe only runs the server. Setup is a readable script, `windows/install.ps1`, run once
+  as administrator: Program Files, shortcuts, and a firewall rule for port 8787 between Tailscale addresses.
+  An earlier exe that installed itself was flagged by Defender (`Bearfoos.B!ml`, a machine-learning guess).
 
 ## App
 

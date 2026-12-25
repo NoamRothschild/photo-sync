@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"image"
 	"image/png"
-	"path/filepath"
 	"runtime"
 	"testing"
 	"unsafe"
-
-	"os"
 
 	"golang.org/x/sys/windows"
 )
@@ -63,16 +60,4 @@ func TestClipboardHoldsBothFormats(t *testing.T) {
 func TestHEICIsRefusedClearly(t *testing.T) {
 	err := copyToClipboard(upload{"", "heic"})
 	expect(t, err.(*httpError).code, "unsupported_image")
-}
-
-func TestReplaceFile(t *testing.T) {
-	dir := t.TempDir()
-	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
-	os.WriteFile(a, []byte("new"), 0o600)
-	os.WriteFile(b, []byte("old version"), 0o600)
-	if err := replaceFile(a, b); err != nil {
-		t.Fatal(err)
-	}
-	got, _ := os.ReadFile(b)
-	expect(t, string(got), "new")
 }
