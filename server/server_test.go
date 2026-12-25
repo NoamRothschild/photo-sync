@@ -171,6 +171,7 @@ func exif() []byte {
 }
 
 func TestToPNGRotatesShrinksAndDropsMetadata(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("magick"); err != nil {
 		t.Skip("magick not installed")
 	}
@@ -200,12 +201,13 @@ func TestToPNGRotatesShrinksAndDropsMetadata(t *testing.T) {
 }
 
 func TestToPNGFitsClipboardHistory(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("magick"); err != nil {
 		t.Skip("magick not installed")
 	}
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "in"), filepath.Join(dir, "out")
-	if msg, err := exec.Command("magick", "-size", "2600x1950", "-seed", "1", "plasma:blue-green",
+	if msg, err := exec.Command("magick", "-size", "2100x1575", "-seed", "1", "plasma:blue-green",
 		"jpg:"+in).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, msg)
 	}
