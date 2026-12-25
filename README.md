@@ -19,13 +19,18 @@ only on the computer's Tailscale address, not on the local network or the intern
 
 ## Set up a computer
 
+Ready-made files are on the [releases page](https://github.com/NoamRothschild/photo-sync/releases). On Linux, unpack
+the archive and run `./install.sh`. On Windows, unpack the zip and continue at "In PowerShell" below. To build from
+source instead, follow the steps here.
+
 Building needs [Go](https://go.dev/dl/) 1.27 or later. The computer and the phone both need Tailscale.
 
 ### Linux (Hyprland)
 
-Also needs ImageMagick (with libheif for HEIC) and wl-clipboard.
+Also needs ImageMagick, wl-clipboard and systemd.
 
-    ./server/install.sh                     # build, install or update, and start
+    ./server/linux/install.sh               # build, install or update, and start
+    ./server/linux/uninstall.sh             # remove it; stored photos are kept
     journalctl --user -u photo-sync -f      # logs
 
 Stored photos go to `~/Documents/photo-sync`.
@@ -46,7 +51,7 @@ The program is not signed, so Windows may warn about an unknown publisher or blo
 
 ## Set up the phone
 
-Needs Android 10 or later. Building needs JDK 21 and the Android SDK, with its path in
+Needs Android 10 or later. Open the APK from the releases page on the phone, or build it yourself. Building needs JDK 21 and the Android SDK, with its path in
 `android/local.properties` (`sdk.dir=...`). With the phone connected and USB debugging on:
 
     cd android
@@ -64,6 +69,8 @@ Open the app and add the computer by its name and Tailscale IP.
 
 To also test the app's networking against a real server, start one with
 `photo-sync -addr 127.0.0.1:18787 -store "$(mktemp -d)"` and set `PHOTO_SYNC_TEST_PORT=18787` for the tests.
+
+`./release.sh` builds the files for a release.
 
 ## License
 

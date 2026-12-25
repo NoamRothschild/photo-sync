@@ -15,7 +15,7 @@ jobs:
     container: archlinux:latest # Ubuntu's ImageMagick may lack the magick command
     timeout-minutes: 10
     steps:
-      - run: pacman -Syu --noconfirm --needed git go imagemagick libheif
+      - run: pacman -Syu --noconfirm --needed git go imagemagick
       - uses: actions/checkout@v7
       - run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
         working-directory: server

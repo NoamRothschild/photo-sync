@@ -6,3 +6,4 @@ local.properties
 *.apk
 .kotlin/
 /server/dist/
+/dist/
