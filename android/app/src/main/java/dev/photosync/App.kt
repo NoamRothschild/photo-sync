@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,7 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -44,65 +41,148 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 
+private const val MAIN = "main"
+private const val COMPUTERS = "computers"
+private const val ADD = "add" // any other screen name is the ID of the computer being edited
+
 @Composable
 fun App(model: MainModel, onCamera: () -> Unit, onGallery: () -> Unit, onTailscale: () -> Unit) = Theme {
-    var settings by rememberSaveable { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf(MAIN) }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-            ) {
-                if (settings) Settings(model) { settings = false }
-                else Main(model, onCamera, onGallery, onTailscale) { settings = true }
+        when (screen) {
+            MAIN -> {
+                val computer = model.selected
+                if (computer == null) FirstLaunch(model) { screen = ADD }
+                else Main(model, computer, onCamera, onGallery, onTailscale) { screen = COMPUTERS }
             }
-            if (!settings) Outcome(model)
+            COMPUTERS -> ComputersScreen(
+                model, onBack = { screen = MAIN }, onAdd = { screen = ADD }, onEdit = { screen = it.id },
+            )
+            else -> ComputerForm(model, model.computers.find { it.id == screen }) { saved ->
+                // A computer that was just added is selected, so go straight to sending.
+                val adding = screen == ADD
+                screen = if (model.computers.isEmpty() || adding && saved) MAIN else COMPUTERS
+            }
         }
     }
     if (model.tooMany != null) TooMany(model, onGallery)
 }
 
+/** A scrolling screen, with room for something fixed at the bottom. */
+@Composable
+fun Page(bottom: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp), content = content,
+        )
+        bottom()
+    }
+
+@Composable
+fun Labelled(text: String, content: @Composable () -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text, Modifier.padding(horizontal = 16.dp), style = type(15, color = Palette.muted))
+        content()
+    }
+
+@Composable
+private fun FirstLaunch(model: MainModel, onAdd: () -> Unit) = Page(
+    bottom = {
+        PlainButton(
+            "Add computer", onAdd, Modifier.fillMaxWidth().padding(bottom = 16.dp), R.drawable.ic_plus, primary = true,
+        )
+    },
+) {
+    Title("photo-sync")
+    Column(
+        Modifier.fillMaxWidth().padding(start = 20.dp, top = 120.dp, end = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Tile(R.drawable.ic_pc, 72, 18)
+        Text("Add your first computer", style = type(22, FontWeight.SemiBold))
+        val waiting = model.unsent.sumOf { it.images.size }
+        Text(
+            if (waiting == 0) "It needs photo-sync running, and Tailscale on both devices."
+            else "You have $waiting unsent ${if (waiting == 1) "photo" else "photos"}. Add a computer to send to.",
+            style = type(16, color = Palette.muted).copy(textAlign = TextAlign.Center),
+        )
+    }
+}
+
 @Composable
 private fun Main(
     model: MainModel,
+    computer: Computer,
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     onTailscale: () -> Unit,
-    onSettings: () -> Unit,
+    onComputers: () -> Unit,
 ) {
-    Title("photo-sync")
-    Group {
-        Item(R.drawable.ic_pc) {
-            Text("My PC", Modifier.weight(1f))
-            Status(model.link)
-        }
-        Line()
-        Item(R.drawable.ic_settings, Modifier.clickable(role = Role.Button, onClick = onSettings)) {
-            Text("Settings", Modifier.weight(1f))
-            Glyph(R.drawable.ic_chevron, 18, Palette.muted)
-        }
+    val busy = model.sendingTo != null
+    val link = model.link(computer)
+    fun fix(fix: Fix, batch: Batch? = null) = when (fix) {
+        Fix.OPEN_TAILSCALE -> onTailscale()
+        Fix.CHECK_AGAIN -> model.check(computer)
+        Fix.SWITCH_COMPUTER -> onComputers()
+        Fix.RETRY -> batch?.let(model::retry) ?: Unit
+        Fix.DISCARD -> batch?.let(model::discard) ?: Unit
+        Fix.PICK_AGAIN -> onGallery()
     }
-    Trouble(model, onTailscale)
-    if (!model.busy) model.unsent.forEach { Unsent(model, it) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Send to", Modifier.padding(horizontal = 16.dp), style = type(15, color = Palette.muted))
-        Column(Modifier.selectableGroup()) {
-            Group {
-                Destination(model, Mode.CLIPBOARD, R.drawable.ic_clipboard, "Clipboard", "Paste it anywhere on your PC")
-                Line()
-                Destination(model, Mode.STORE, R.drawable.ic_folder, "Store", "Keep it as a file on your PC")
+
+    Page(bottom = { Outcome(model, computer) { fix(it) } }) {
+        Title("photo-sync")
+        Group {
+            Item(R.drawable.ic_pc, Modifier.clickable(role = Role.Button, onClick = onComputers), minHeight = 56) {
+                Text(computer.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Status(link)
+                Glyph(R.drawable.ic_chevron, 18, Palette.muted)
             }
         }
+        if (link is Link.Broken) ProblemCard(link.problem, computer.name) { fix(it) }
+        if (!busy) model.unsent.forEach { batch -> Unsent(model, batch) { fix(it, batch) } }
+        Labelled("Send to") {
+            Column(Modifier.selectableGroup()) {
+                Group {
+                    Destination(
+                        model, Mode.CLIPBOARD, R.drawable.ic_clipboard, "Clipboard", "Paste it anywhere on ${computer.name}",
+                    )
+                    Line()
+                    Destination(model, Mode.STORE, R.drawable.ic_folder, "Store", "Keep it as a file on ${computer.name}")
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val wide = Modifier.fillMaxWidth()
+            PlainButton("Take photo", onCamera, wide, R.drawable.ic_camera, primary = true, enabled = !busy)
+            PlainButton("Select from gallery", onGallery, wide, R.drawable.ic_gallery, enabled = !busy)
+        }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val wide = Modifier.fillMaxWidth()
-        PlainButton("Take photo", onCamera, wide, R.drawable.ic_camera, primary = true, enabled = !model.busy)
-        PlainButton("Select from gallery", onGallery, wide, R.drawable.ic_gallery, enabled = !model.busy)
+}
+
+@Composable
+fun Dot(link: Link, size: Int) {
+    val color = when (link) {
+        Link.Checking -> Palette.muted
+        Link.Connected -> Palette.ok
+        is Link.Broken -> Palette.bad
+    }
+    Box(Modifier.size(size.dp).background(color, CircleShape))
+}
+
+fun linkText(link: Link) = when (link) {
+    Link.Checking -> "Checking…"
+    Link.Connected -> "Connected"
+    is Link.Broken -> when (link.problem) {
+        Problem.TAILSCALE_OFF -> "Tailscale off"
+        Problem.PAUSED -> "Paused"
+        else -> "Unreachable"
     }
 }
 
@@ -111,33 +191,8 @@ private fun Status(link: Link) = Row(
     horizontalArrangement = Arrangement.spacedBy(7.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    val (color, text) = when (link) {
-        Link.CHECKING -> Palette.muted to "Checking…"
-        Link.CONNECTED -> Palette.ok to "Connected"
-        Link.TAILSCALE_OFF -> Palette.bad to "Tailscale off"
-        Link.PC_UNREACHABLE -> Palette.bad to "Unreachable"
-    }
-    Box(Modifier.size(9.dp).background(color, CircleShape))
-    Text(text, style = type(17, color = Palette.muted))
-}
-
-@Composable
-private fun Trouble(model: MainModel, onTailscale: () -> Unit) {
-    val off = model.link == Link.TAILSCALE_OFF
-    if (!off && model.link != Link.PC_UNREACHABLE) return
-    Card {
-        Message(
-            R.drawable.ic_warning,
-            if (off) "Tailscale is off on this phone" else "Can't reach your PC",
-            if (off) "Turn it on to send photos."
-            else "No answer from ${model.host}:${model.port}. Is it on, and logged in?",
-            ok = false,
-        )
-        Buttons {
-            if (off) PlainButton("Open Tailscale", onTailscale, primary = true)
-            PlainButton("Check again", model::check)
-        }
-    }
+    Dot(link, 9)
+    Text(linkText(link), style = type(17, color = Palette.muted))
 }
 
 @Composable
@@ -154,45 +209,61 @@ private fun Destination(model: MainModel, mode: Mode, @DrawableRes icon: Int, ti
     }
 }
 
+/** The one way this app shows that something went wrong. */
 @Composable
-private fun Unsent(model: MainModel, batch: Batch) = Card {
-    val count = batch.images.size
-    Column {
-        Text(if (count == 1) "1 unsent photo" else "$count unsent photos", style = type(15, FontWeight.Medium))
-        Text(
-            if (batch.mode == Mode.CLIPBOARD) "For the clipboard" else "To store on your PC",
-            style = type(14, color = Palette.muted),
-        )
+private fun ProblemCard(problem: Problem, pc: String, onFix: (Fix) -> Unit) = Card {
+    Message(R.drawable.ic_warning, Palette.bad, problem.title(pc), problem.advice(pc))
+    if (problem.fixes.isNotEmpty()) Buttons {
+        problem.fixes.forEach { fix -> PlainButton(fix.label, { onFix(fix) }, primary = fix.primary) }
     }
-    Buttons {
-        PlainButton("Retry", { model.retry(batch) }, primary = true)
-        PlainButton("Discard", { model.discard(batch) })
+}
+
+@Composable
+private fun Unsent(model: MainModel, batch: Batch, onFix: (Fix) -> Unit) {
+    val computer = model.target(batch) ?: return
+    val failure = model.failures[batch.id]
+    // A lost connection already has its own card, if this is the computer on screen.
+    val explained = failure == Problem.INTERRUPTED && model.link(computer) is Link.Broken
+    if (failure != null && !explained) return ProblemCard(failure, computer.name, onFix)
+    Card {
+        val count = batch.images.size
+        Message(
+            R.drawable.ic_gallery, Palette.muted,
+            if (count == 1) "1 unsent photo" else "$count unsent photos",
+            if (batch.mode == Mode.CLIPBOARD) "For the clipboard on ${computer.name}" else "To store on ${computer.name}",
+        )
+        Buttons {
+            PlainButton("Retry", { onFix(Fix.RETRY) }, primary = true)
+            PlainButton("Discard", { onFix(Fix.DISCARD) })
+        }
     }
 }
 
 /** The current send, or how the last one went. */
 @Composable
-private fun Outcome(model: MainModel) {
-    // When the connection is the problem, the card at the top already says so.
-    val explained = model.link == Link.TAILSCALE_OFF || model.link == Link.PC_UNREACHABLE
-    val notice = model.notice?.takeIf { it.ok || !explained }
-    if (!model.busy && notice == null) return
+private fun Outcome(model: MainModel, computer: Computer, onFix: (Fix) -> Unit) {
+    val sendingTo = model.sendingTo
+    val problem = model.problem
+    val success = model.success
+    if (sendingTo == null && problem == null && success == null) return
     Box(Modifier.padding(top = 12.dp, bottom = 16.dp)) {
-        if (model.busy) Sending(model.progress) else Card {
-            Message(
-                if (notice!!.ok) R.drawable.ic_check else R.drawable.ic_warning,
-                notice.title, notice.detail, notice.ok,
-            )
+        when {
+            sendingTo != null -> Sending(sendingTo, model.progress)
+            problem != null -> ProblemCard(problem, computer.name, onFix)
+            success != null -> Card {
+                if (success.warning) Message(R.drawable.ic_warning, Palette.warn, success.title, success.detail)
+                else Message(R.drawable.ic_check, Palette.ok, success.title, success.detail)
+            }
         }
     }
 }
 
 @Composable
-private fun Sending(progress: Float) = Card {
+private fun Sending(pc: String, progress: Float) = Card {
     val percent = (progress * 100).toInt()
     Row {
         Text(
-            if (percent < 100) "Sending to My PC" else "Finishing on My PC",
+            if (percent < 100) "Sending to $pc" else "Finishing on $pc",
             Modifier.weight(1f), style = type(14, FontWeight.Medium),
         )
         Text("$percent%", style = type(14, color = Palette.muted))
@@ -208,28 +279,29 @@ private fun Sending(progress: Float) = Card {
 }
 
 @Composable
-private fun Message(@DrawableRes icon: Int, title: String, detail: String?, ok: Boolean) = Row(
+fun Message(@DrawableRes icon: Int, tint: Color, title: String, detail: String) = Row(
     Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
 ) {
-    Glyph(icon, 20, if (ok) Palette.ok else Palette.bad)
+    Glyph(icon, 20, tint)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = type(14, FontWeight.Medium))
-        detail?.let { Text(it, style = type(14, color = Palette.muted)) }
+        Text(title, style = type(15, FontWeight.Medium))
+        Text(detail, style = type(14, color = Palette.muted))
     }
 }
 
 @Composable
-private fun Buttons(content: @Composable () -> Unit) =
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+private fun Buttons(content: @Composable () -> Unit) = FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+) { content() }
 
 @Composable
 private fun TooMany(model: MainModel, onGallery: () -> Unit) = Dialog(model::dropTooMany) {
+    val pc = model.tooMany?.let(model::target)?.name.orEmpty()
     Card {
         Text("The clipboard holds one photo", style = type(17, FontWeight.SemiBold))
         Text(
-            "Go back and pick one, or store all of them on your PC instead.",
+            "Go back and pick one, or store all of them on $pc instead.",
             style = type(15, color = Palette.muted),
         )
         val wide = Modifier.fillMaxWidth()
@@ -237,51 +309,3 @@ private fun TooMany(model: MainModel, onGallery: () -> Unit) = Dialog(model::dro
         PlainButton("Back to gallery", { model.dropTooMany(); onGallery() }, wide)
     }
 }
-
-@Composable
-private fun Settings(model: MainModel, onDone: () -> Unit) {
-    val host = rememberTextFieldState(model.host)
-    val port = rememberTextFieldState(model.port.toString())
-    val cleanHost = host.text.trim().toString()
-    val cleanPort = port.text.trim().toString().toIntOrNull()?.takeIf { it in 1..65535 }
-    val hostOk = cleanHost.matches(Regex("[A-Za-z0-9.-]+"))
-    BackHandler(onBack = onDone)
-
-    Title("Settings")
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("My PC", Modifier.padding(horizontal = 16.dp), style = type(15, color = Palette.muted))
-        Group {
-            Field("Tailscale IP", host, hostOk, KeyboardType.Uri)
-            Line()
-            Field("Port", port, cleanPort != null, KeyboardType.Number)
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val wide = Modifier.fillMaxWidth()
-        PlainButton(
-            "Save", { model.saveSettings(cleanHost, cleanPort!!); onDone() }, wide,
-            primary = true, enabled = hostOk && cleanPort != null,
-        )
-        PlainButton("Cancel", onDone, wide)
-    }
-}
-
-@Composable
-private fun Field(label: String, state: TextFieldState, ok: Boolean, keyboard: KeyboardType) =
-    BasicTextField(
-        state, Modifier.fillMaxWidth().semantics { contentDescription = label },
-        textStyle = type(17, color = if (ok) Palette.muted else Palette.bad).copy(textAlign = TextAlign.End),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        lineLimits = TextFieldLineLimits.SingleLine,
-        cursorBrush = SolidColor(Palette.accent),
-        decorator = { input ->
-            Row(
-                Modifier.height(52.dp).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { input() }
-            }
-        },
-    )

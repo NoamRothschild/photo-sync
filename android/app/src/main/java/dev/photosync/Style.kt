@@ -53,7 +53,9 @@ object Palette {
     val text = Color(0xFFECECEE)
     val muted = Color(0xFFA4A6AD)
     val ok = Color(0xFF58C48A)
+    val warn = Color(0xFFE9B44C)
     val bad = Color(0xFFF0787C)
+    val danger = Color(0xFF8F2F36)
 }
 
 val cardShape = RoundedCornerShape(14.dp)
@@ -116,12 +118,15 @@ fun Item(
     horizontalArrangement = Arrangement.spacedBy(14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(
-        Modifier.size(30.dp).background(Palette.tile, RoundedCornerShape(7.dp)),
-        contentAlignment = Alignment.Center,
-    ) { Glyph(icon, 19, Color.White) }
+    Tile(icon, 30, 7)
     content()
 }
+
+@Composable
+fun Tile(@DrawableRes icon: Int, size: Int, corner: Int) = Box(
+    Modifier.size(size.dp).background(Palette.tile, RoundedCornerShape(corner.dp)),
+    contentAlignment = Alignment.Center,
+) { Glyph(icon, size * 5 / 8, Color.White) }
 
 @Composable
 fun Glyph(@DrawableRes icon: Int, size: Int, tint: Color = Palette.text) =
@@ -134,6 +139,8 @@ fun PlainButton(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     primary: Boolean = false,
+    fill: Color = if (primary) Palette.accent else Palette.button,
+    ink: Color = if (primary) Color.White else Palette.text,
     enabled: Boolean = true,
 ) = Surface(
     onClick = onClick,
@@ -141,15 +148,14 @@ fun PlainButton(
         .semantics { role = Role.Button },
     enabled = enabled,
     shape = RoundedCornerShape(8.dp),
-    color = if (primary) Palette.accent else Palette.button,
+    color = fill,
 ) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val color = if (primary) Color.White else Palette.text
-        icon?.let { Glyph(it, 18, color) }
-        Text(text, style = type(15, FontWeight.Medium, color))
+        icon?.let { Glyph(it, 18, ink) }
+        Text(text, style = type(15, FontWeight.Medium, ink))
     }
 }

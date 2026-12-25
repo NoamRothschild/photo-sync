@@ -1,17 +1,24 @@
 # photo-sync
 
-Send photos from an Android phone to this PC's clipboard, or to `~/Documents/photo-sync`, over Tailscale.
+Send photos from an Android phone to a computer's clipboard, or to a folder on it, over Tailscale.
 See [docs/architecture.md](docs/architecture.md) for the design.
 
-## PC
+## Linux (Hyprland)
 
-Needs Go, ImageMagick, wl-clipboard and Hyprland. Add `libheif` to copy HEIC photos to the clipboard.
+Needs Go, ImageMagick and wl-clipboard.
 
     ./server/install.sh                     # build, install or update, and start
     journalctl --user -u photo-sync -f      # logs
     cd server && go test ./...
 
-The address is set by `-addr` (default `100.127.135.87:8787`).
+## Windows
+
+    ./server/build-windows.sh               # makes server/photo-sync.exe, from Linux or Windows
+
+Open `photo-sync.exe` on the Windows PC to install or update it. Remove it from Windows' installed apps list.
+Logs are in `%LOCALAPPDATA%\photo-sync`. To run the tests under Wine:
+
+    cd server && GOOS=windows go test -exec wine ./...
 
 ## Phone
 

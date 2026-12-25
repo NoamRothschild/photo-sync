@@ -20,9 +20,11 @@ class OutboxTest {
         val batch = Outbox(tmp.root).add(listOf(image("a"), image("b")))
         assertEquals(null, batch.mode)
         batch.mode = Mode.STORE
+        batch.computer = "pc-1"
         val again = Outbox(tmp.root).pending().single()
         assertEquals(batch.id, again.id)
         assertEquals(Mode.STORE, again.mode)
+        assertEquals("pc-1", again.computer)
         assertEquals(listOf("a", "b"), again.images.map { it.readText() })
     }
 
@@ -37,7 +39,7 @@ class OutboxTest {
     @Test fun tailscaleRange() {
         fun check(ip: String) = isTailscaleAddress(InetAddress.getByName(ip))
         assertTrue(check("100.64.0.1"))
-        assertTrue(check("100.127.135.87"))
+        assertTrue(check("100.127.255.254"))
         assertFalse(check("100.128.0.1"))
         assertFalse(check("100.63.0.1"))
         assertFalse(check("192.168.1.2"))

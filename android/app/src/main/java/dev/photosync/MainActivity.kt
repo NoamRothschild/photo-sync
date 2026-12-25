@@ -53,22 +53,22 @@ class MainActivity : ComponentActivity() {
         shot.delete() // left over if the app was killed before copying it
         shot.parentFile?.mkdirs()
         val uri = FileProvider.getUriForFile(this, "$packageName.files", shot)
-        launch("No camera app found") { camera.launch(uri) }
+        launch(Problem.NO_CAMERA) { camera.launch(uri) }
     }
 
-    private fun pickPhotos() = launch("No photo picker found") {
+    private fun pickPhotos() = launch(Problem.NO_PICKER) {
         gallery.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     }
 
     private fun openTailscale() {
         val intent = packageManager.getLaunchIntentForPackage("com.tailscale.ipn")
-        if (intent == null) model.say("Tailscale isn't installed") else startActivity(intent)
+        if (intent == null) model.report(Problem.NO_TAILSCALE) else startActivity(intent)
     }
 
-    private fun launch(problem: String, start: () -> Unit) = try {
+    private fun launch(problem: Problem, start: () -> Unit) = try {
         start()
     } catch (_: android.content.ActivityNotFoundException) {
-        model.say(problem)
+        model.report(problem)
     }
 
     private fun receiveShare(intent: Intent) {
@@ -85,6 +85,6 @@ class MainActivity : ComponentActivity() {
         }
         // Other apps choose these URIs, so never let one point at our own files.
         val images = uris.filter { it.scheme == "content" && it.authority != "$packageName.files" }
-        if (images.isEmpty()) model.say("No image was shared") else model.add(images)
+        if (images.isEmpty()) model.report(Problem.UNREADABLE) else model.add(images)
     }
 }

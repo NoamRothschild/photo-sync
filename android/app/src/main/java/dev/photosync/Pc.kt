@@ -1,5 +1,6 @@
 package dev.photosync
 
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.Inet4Address
@@ -7,45 +8,50 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.URL
 
-enum class Link { CHECKING, CONNECTED, TAILSCALE_OFF, PC_UNREACHABLE }
+const val MAX_IMAGE_BYTES = 64L shl 20
 
-/** The photo-sync service. Calls block, so keep them off the main thread. */
+/** The computer answered, and said no. */
+class Refused(val problem: Problem) : IOException(problem.name)
+
+/** The photo-sync service on a computer. Calls block, so keep them off the main thread. */
 class Pc(host: String, port: Int) {
+    constructor(computer: Computer) : this(computer.host, computer.port)
+
     private val base = "http://$host:$port"
 
-    fun check(): Link = when {
-        healthy() -> Link.CONNECTED
-        !tailscaleUp() -> Link.TAILSCALE_OFF
-        else -> Link.PC_UNREACHABLE
-    }
-
-    private fun healthy(): Boolean = try {
+    /** What is wrong with the connection, or null if it works. */
+    fun check(): Problem? = try {
         val c = open("/health", readTimeout = 4_000)
         try {
-            c.responseCode == 200 && c.inputStream.bufferedReader().readText().contains("photo-sync")
+            val body = if (c.responseCode == 200) c.inputStream.bufferedReader().readText() else ""
+            when {
+                !body.contains("photo-sync") -> Problem.UNREACHABLE
+                body.contains("\"paused\":true") -> Problem.PAUSED
+                else -> null
+            }
         } finally {
             c.disconnect()
         }
     } catch (_: IOException) {
-        false
+        if (tailscaleUp()) Problem.UNREACHABLE else Problem.TAILSCALE_OFF
     }
 
     /**
-     * Throws IOException unless the PC confirms the whole batch. [onProgress] gets the share
-     * uploaded; at 1 the PC may still be working on it.
+     * Throws [Refused], or another IOException if the computer didn't confirm the whole send.
+     * [onProgress] gets the share uploaded; at 1 the computer may still be working on it.
      */
-    fun send(batch: Batch, mode: Mode, onProgress: (Float) -> Unit = {}) {
-        val boundary = "photo-sync-${batch.id}"
+    fun send(id: String, images: List<File>, mode: Mode, onProgress: (Float) -> Unit = {}) {
+        if (images.any { it.length() > MAX_IMAGE_BYTES }) throw Refused(Problem.TOO_LARGE)
+        val boundary = "photo-sync-$id"
         val c = open("/v1/images?mode=${mode.name.lowercase()}", readTimeout = 90_000)
         try {
             c.requestMethod = "POST"
             c.doOutput = true
             c.setChunkedStreamingMode(0)
             c.setRequestProperty("X-Photo-Sync", "1")
-            c.setRequestProperty("X-Send-Id", batch.id)
+            c.setRequestProperty("X-Send-Id", id)
             c.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             c.outputStream.use { out ->
-                val images = batch.images
                 val total = images.sumOf { it.length() }.coerceAtLeast(1)
                 val buffer = ByteArray(64 * 1024)
                 var sent = 0L
@@ -69,8 +75,8 @@ class Pc(host: String, port: Int) {
             }
             if (c.responseCode != 200) {
                 val body = c.errorStream?.bufferedReader()?.readText().orEmpty()
-                val reason = Regex("\"error\":\"([^\"]*)").find(body)?.groupValues?.get(1)
-                throw IOException(reason ?: "PC answered ${c.responseCode}")
+                val code = Regex("\"code\":\"([a-z_]+)\"").find(body)?.groupValues?.get(1)
+                throw Refused(Problem.fromCode(code))
             }
         } finally {
             c.disconnect()

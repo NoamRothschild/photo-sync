@@ -14,8 +14,15 @@ class Batch(val dir: File) {
 
     /** Null until the user has chosen what to do with several images. */
     var mode: Mode?
-        get() = File(dir, "mode").takeIf { it.exists() }?.readText()?.let(Mode::valueOf)
+        get() = note("mode")?.let(Mode::valueOf)
         set(value) = File(dir, "mode").writeText(value!!.name)
+
+    /** The ID of the computer this is for. Null if none had been added yet. */
+    var computer: String?
+        get() = note("computer")
+        set(value) = File(dir, "computer").writeText(value!!)
+
+    private fun note(name: String) = File(dir, name).takeIf { it.exists() }?.readText()
 }
 
 /** Sends survive the app being closed because they live on disk until confirmed or discarded. */
