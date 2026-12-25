@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PhotoSync" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.PhotoSync" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+    <color name="background">#0D0D0D</color>
 </resources>

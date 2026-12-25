@@ -23,6 +23,9 @@ import kotlinx.coroutines.withContext
 const val DEFAULT_HOST = "100.127.135.87"
 const val DEFAULT_PORT = 8787
 
+/** The outcome of the last action. */
+class Notice(val text: String, val ok: Boolean)
+
 class MainModel(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val outbox = Outbox(File(app.filesDir, "outbox"))
@@ -40,7 +43,7 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
         private set
     var busy by mutableStateOf(false)
         private set
-    var message by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<Notice?>(null)
         private set
 
     /** Sends waiting for Retry or Discard. */
@@ -58,8 +61,9 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Reports a problem. */
     fun say(text: String) {
-        message = text
+        notice = Notice(text, ok = false)
     }
 
     fun check() {
@@ -130,10 +134,10 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun deliver(batch: Batch) = sending.withLock {
         busy = true
-        message = null
+        notice = null
         val pc = Pc(host, port)
         try {
-            message = withContext(Dispatchers.IO) {
+            val done = withContext(Dispatchers.IO) {
                 val target = batch.mode ?: Mode.STORE
                 val count = batch.images.size
                 pc.send(batch, target)
@@ -144,9 +148,10 @@ class MainModel(private val app: Application) : AndroidViewModel(app) {
                     else -> "Stored $count photos on the PC"
                 }
             }
+            notice = Notice(done, ok = true)
             link = Link.CONNECTED
         } catch (e: IOException) {
-            message = "Not sent: ${e.message ?: "connection lost"}"
+            say("Not sent: ${e.message ?: "connection lost"}")
             check()
         } finally {
             busy = false

@@ -1,35 +1,30 @@
 package dev.photosync
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,25 +33,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun App(model: MainModel, onCamera: () -> Unit, onGallery: () -> Unit, onTailscale: () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) {
-        darkColorScheme(primary = Color(0xFF8AD6BC), secondaryContainer = Color(0xFF24483C))
-    } else {
-        lightColorScheme(primary = Color(0xFF1F5E4B), secondaryContainer = Color(0xFFCDE8DE))
-    }
     var settings by rememberSaveable { mutableStateOf(false) }
-    MaterialTheme(colors) {
+    Theme {
         Surface(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (settings) Settings(model) { settings = false }
-                else Main(model, onCamera, onGallery, onTailscale) { settings = true }
+            Column(Modifier.safeDrawingPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (settings) "Settings" else "photo-sync",
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                    )
+                    SquareButton(if (settings) "Close" else "Settings", { settings = !settings })
+                }
+                HorizontalDivider(color = Palette.divider)
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(28.dp),
+                ) {
+                    if (settings) Settings(model) { settings = false }
+                    else Main(model, onCamera, onGallery, onTailscale)
+                }
             }
         }
         if (model.tooMany != null) TooMany(model, onGallery)
@@ -64,50 +68,40 @@ fun App(model: MainModel, onCamera: () -> Unit, onGallery: () -> Unit, onTailsca
 }
 
 @Composable
-private fun ColumnScope.Main(
+private fun Section(label: String, content: @Composable () -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Label(label)
+        content()
+    }
+
+@Composable
+private fun Main(
     model: MainModel,
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     onTailscale: () -> Unit,
-    onSettings: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("photo-sync", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-        TextButton(onSettings) { Text("Settings") }
-    }
-    Status(model, onTailscale)
-
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        Mode.entries.forEachIndexed { i, mode ->
-            SegmentedButton(
-                selected = model.mode == mode,
-                onClick = { model.mode = mode },
-                shape = SegmentedButtonDefaults.itemShape(i, Mode.entries.size),
-            ) { Text(if (mode == Mode.CLIPBOARD) "Clipboard" else "Store") }
+    Section("PC") { Status(model, onTailscale) }
+    Section("Destination") { ModeSwitch(model.mode) { model.mode = it } }
+    Section("Send") {
+        val big = Modifier.fillMaxWidth().height(72.dp)
+        SquareButton("Take photo", onCamera, big, R.drawable.ic_camera, filled = true, enabled = !model.busy)
+        SquareButton("Select from gallery", onGallery, big, R.drawable.ic_gallery, enabled = !model.busy)
+        if (model.busy) {
+            Text("Sending…", color = Palette.muted)
+            LinearProgressIndicator(Modifier.fillMaxWidth(), trackColor = Palette.neutralFill)
         }
+        model.notice?.let { Chip(it.text, if (it.ok) Tone.OK else Tone.BAD) }
     }
-    Button(onCamera, Modifier.fillMaxWidth().height(72.dp), enabled = !model.busy) {
-        Text("Take photo", style = MaterialTheme.typography.titleMedium)
-    }
-    FilledTonalButton(onGallery, Modifier.fillMaxWidth().height(72.dp), enabled = !model.busy) {
-        Text("Select from gallery", style = MaterialTheme.typography.titleMedium)
-    }
-
-    if (model.busy) {
-        Text("Sending…")
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    }
-    model.message?.let { Text(it) }
-
-    if (!model.busy) model.unsent.forEach { batch ->
-        val count = batch.images.size
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
+    if (!model.busy && model.unsent.isNotEmpty()) Section("Unsent") {
+        model.unsent.forEach { batch ->
+            val count = batch.images.size
+            Panel {
                 val target = if (batch.mode == Mode.CLIPBOARD) "Clipboard" else "Store"
-                Text("Unsent: $count ${if (count == 1) "photo" else "photos"} for $target")
-                Row {
-                    TextButton({ model.retry(batch) }) { Text("Retry") }
-                    TextButton({ model.discard(batch) }) { Text("Discard") }
+                Text("$count ${if (count == 1) "photo" else "photos"} for $target")
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SquareButton("Retry", { model.retry(batch) }, filled = true)
+                    SquareButton("Discard", { model.discard(batch) })
                 }
             }
         }
@@ -115,41 +109,58 @@ private fun ColumnScope.Main(
 }
 
 @Composable
-private fun Status(model: MainModel, onTailscale: () -> Unit) {
+private fun ModeSwitch(selected: Mode, onSelect: (Mode) -> Unit) =
+    Row(Modifier.fillMaxWidth().border(1.dp, Palette.border).padding(1.dp).selectableGroup()) {
+        Mode.entries.forEach { mode ->
+            val on = mode == selected
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .background(if (on) Palette.selected else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { onSelect(mode) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (mode == Mode.CLIPBOARD) "Clipboard" else "Store",
+                    color = if (on) Palette.text else Palette.muted,
+                )
+            }
+        }
+    }
+
+@Composable
+private fun Status(model: MainModel, onTailscale: () -> Unit) = Panel {
     val link = model.link
-    val ok = link == Link.CONNECTED || link == Link.CHECKING
-    Column {
-        Text(
-            when (link) {
-                Link.CHECKING -> "Checking connection…"
-                Link.CONNECTED -> "Connected to ${model.host}"
-                Link.TAILSCALE_OFF -> "Tailscale is off on this phone. Turn it on to send photos."
-                Link.PC_UNREACHABLE -> "PC unreachable at ${model.host}:${model.port}"
-            },
-            color = if (ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-        )
-        if (!ok) Row {
-            TextButton(model::check) { Text("Check again") }
-            if (link == Link.TAILSCALE_OFF) TextButton(onTailscale) { Text("Open Tailscale") }
+    Text("${model.host}:${model.port}", style = MaterialTheme.typography.titleMedium)
+    when (link) {
+        Link.CHECKING -> Chip("Checking connection…", Tone.NEUTRAL)
+        Link.CONNECTED -> Chip("Connected", Tone.OK)
+        Link.TAILSCALE_OFF -> Chip("Tailscale is off on this phone. Turn it on to send photos.", Tone.BAD)
+        Link.PC_UNREACHABLE -> Chip("PC unreachable", Tone.BAD)
+    }
+    if (link == Link.TAILSCALE_OFF || link == Link.PC_UNREACHABLE) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (link == Link.TAILSCALE_OFF) SquareButton("Open Tailscale", onTailscale, filled = true)
+            SquareButton("Check again", model::check)
         }
     }
 }
 
 @Composable
-private fun TooMany(model: MainModel, onGallery: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = model::dropTooMany,
-        title = { Text("Clipboard holds one photo") },
-        text = { Text("Go back and pick one, or store all of them on the PC instead.") },
-        confirmButton = { TextButton(model::storeAll) { Text("Store all") } },
-        dismissButton = {
-            TextButton({ model.dropTooMany(); onGallery() }) { Text("Back to gallery") }
-        },
-    )
-}
+private fun TooMany(model: MainModel, onGallery: () -> Unit) = AlertDialog(
+    onDismissRequest = model::dropTooMany,
+    modifier = Modifier.border(1.dp, Palette.border),
+    shape = square,
+    containerColor = Palette.panel,
+    title = { Text("Clipboard holds one photo") },
+    text = { Text("Go back and pick one, or store all of them on the PC instead.") },
+    confirmButton = { SquareButton("Store all", model::storeAll, filled = true) },
+    dismissButton = {
+        SquareButton("Back to gallery", { model.dropTooMany(); onGallery() })
+    },
+)
 
 @Composable
-private fun ColumnScope.Settings(model: MainModel, onDone: () -> Unit) {
+private fun Settings(model: MainModel, onDone: () -> Unit) {
     var host by rememberSaveable { mutableStateOf(model.host) }
     var port by rememberSaveable { mutableStateOf(model.port.toString()) }
     val cleanHost = host.trim()
@@ -157,23 +168,23 @@ private fun ColumnScope.Settings(model: MainModel, onDone: () -> Unit) {
     val hostOk = cleanHost.matches(Regex("[A-Za-z0-9.-]+"))
     BackHandler(onBack = onDone)
 
-    Text("Settings", style = MaterialTheme.typography.headlineMedium)
-    OutlinedTextField(
-        host, { host = it }, Modifier.fillMaxWidth(),
-        label = { Text("PC's Tailscale IP") }, singleLine = true, isError = !hostOk,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-    )
-    OutlinedTextField(
-        port, { port = it }, Modifier.fillMaxWidth(),
-        label = { Text("Port") }, singleLine = true, isError = cleanPort == null,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
-    Row {
-        Button(
+    Section("PC address") {
+        OutlinedTextField(
+            host, { host = it }, Modifier.fillMaxWidth(),
+            label = { Text("Tailscale IP") }, singleLine = true, isError = !hostOk, shape = square,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        )
+        OutlinedTextField(
+            port, { port = it }, Modifier.fillMaxWidth(),
+            label = { Text("Port") }, singleLine = true, isError = cleanPort == null, shape = square,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        SquareButton(
+            "Save",
             { model.saveSettings(cleanHost, cleanPort!!); onDone() },
+            Modifier.fillMaxWidth(),
+            filled = true,
             enabled = hostOk && cleanPort != null,
-        ) { Text("Save") }
-        Spacer(Modifier.weight(1f))
-        TextButton(onDone) { Text("Cancel") }
+        )
     }
 }
