@@ -1,38 +1,71 @@
 # photo-sync
 
-Send photos from an Android phone to a computer's clipboard, or to a folder on it, over Tailscale.
-See [docs/architecture.md](docs/architecture.md) for the design.
+Take or pick a photo on your Android phone and paste it on your computer a moment later. Photos travel directly
+between your own devices over [Tailscale](https://tailscale.com); there is no cloud service or account.
 
-## Linux (Hyprland)
+![The app: ready to send, a paused computer, and a stored photo](docs/images/app.png)
 
-Needs Go, ImageMagick and wl-clipboard.
+- **Clipboard** puts one photo on the computer's clipboard. **Store** saves one or more original files in a folder.
+- Works from the app, or from the share menu of any other app.
+- Several computers, running Linux (Hyprland) or Windows.
+- Photos that couldn't be sent wait on the phone until you retry or discard them.
+- HEIC photos are converted when sent to the clipboard, and kept as they are when stored.
+
+## Security
+
+There is **no password**. Every device that can reach the computer over Tailscale can send photos to it, so only use
+this on a tailnet where you trust every device, or limit port 8787 with Tailscale's access rules. The server listens
+only on the computer's Tailscale address, not on the local network or the internet.
+
+## Set up a computer
+
+Building needs [Go](https://go.dev/dl/) 1.27 or later. The computer and the phone both need Tailscale.
+
+### Linux (Hyprland)
+
+Also needs ImageMagick (with libheif for HEIC) and wl-clipboard.
 
     ./server/install.sh                     # build, install or update, and start
     journalctl --user -u photo-sync -f      # logs
-    cd server && go test ./...
 
-## Windows
+Stored photos go to `~/Documents/photo-sync`.
 
-    ./server/build-windows.sh               # fills server/dist, from Linux or Windows
+### Windows
+
+    ./server/build-windows.sh               # fills server/dist; runs on Linux, or in Git Bash
 
 Put the three files from `server/dist` in one folder on the Windows PC. In PowerShell as administrator, in that folder:
 
     Set-ExecutionPolicy -Scope Process RemoteSigned   # allows local scripts in this window only
-    .\install.ps1                                     # or .\uninstall.ps1
+    .\install.ps1                                     # install or update; .\uninstall.ps1 removes it
 
-Then open photo-sync from the Start menu. After that it starts at sign-in.
+Then open photo-sync from the Start menu. After that it starts at sign-in, with an icon near the clock.
+Stored photos go to `photo-sync` in your user folder, and logs to `%LOCALAPPDATA%\photo-sync`.
 
-Logs are in `%LOCALAPPDATA%\photo-sync`. To run the tests under Wine:
+The program is not signed, so Windows may warn about an unknown publisher or block it.
 
-    cd server && GOOS=windows go test -exec wine .
+## Set up the phone
 
-## Phone
-
-Needs JDK 21 and the Android SDK, with its path in `android/local.properties` (`sdk.dir=...`).
+Needs Android 10 or later. Building needs JDK 21 and the Android SDK, with its path in
+`android/local.properties` (`sdk.dir=...`). With the phone connected and USB debugging on:
 
     cd android
-    export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
-    ./gradlew testDebugUnitTest installDebug
+    ./gradlew installDebug
+
+Open the app and add the computer by its name and Tailscale IP.
+
+## Development
+
+[docs/architecture.md](docs/architecture.md) explains the design, the HTTP contract and how to add an error.
+
+    cd server && go test ./...                          # Linux
+    cd server && GOOS=windows go test -exec wine .      # the Windows parts, under Wine
+    cd android && ./gradlew testDebugUnitTest lintDebug
 
 To also test the app's networking against a real server, start one with
 `photo-sync -addr 127.0.0.1:18787 -store "$(mktemp -d)"` and set `PHOTO_SYNC_TEST_PORT=18787` for the tests.
+
+## License
+
+[MIT](LICENSE). The app includes the [Inter](https://github.com/rsms/inter) typeface, under the
+[SIL Open Font License](docs/licenses/Inter-OFL.txt).
