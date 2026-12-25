@@ -2,8 +2,6 @@
 Description=photo-sync: receive phone photos over Tailscale
 PartOf=graphical-session.target
 After=graphical-session.target
-# Keep retrying until Tailscale has its address.
-StartLimitIntervalSec=0
 
 [Service]
 ExecStart=%h/.local/bin/photo-sync

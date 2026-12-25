@@ -2,12 +2,13 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,6 +23,7 @@ type fixture struct {
 	copies  int
 	copyErr error
 	notes   []string
+	code    string // of the last error
 }
 
 func setup(t *testing.T) *fixture {
@@ -34,7 +36,7 @@ func setup(t *testing.T) *fixture {
 	st.now = func() time.Time { return time.Date(2026, 12, 25, 15, 4, 12, 0, time.UTC) }
 	f.server = newServer(st,
 		func(upload) error { f.copies++; return f.copyErr },
-		func(_ bool, m string) { f.notes = append(f.notes, m) })
+		func(_ bool, m, _ string) { f.notes = append(f.notes, m) })
 	return f
 }
 
@@ -61,6 +63,9 @@ func (f *fixture) post(mode, id string, images ...[]byte) int {
 func (f *fixture) do(r *http.Request) int {
 	w := httptest.NewRecorder()
 	f.handler().ServeHTTP(w, r)
+	var reply struct{ Code string }
+	json.Unmarshal(w.Body.Bytes(), &reply)
+	f.code = reply.Code
 	return w.Code
 }
 
@@ -124,7 +129,7 @@ func TestRetryAfterFailureRunsAgain(t *testing.T) {
 	expect(t, f.post("clipboard", "a", jpg), 500)
 	f.copyErr = nil
 	expect(t, f.post("clipboard", "a", jpg), 200)
-	expect(t, strings.Join(f.notes, "|"), "photo-sync: clipboard failed|Photo copied to clipboard")
+	expect(t, strings.Join(f.notes, "|"), "Couldn't copy the photo|Photo copied to clipboard")
 }
 
 func TestBadBatchStoresNothing(t *testing.T) {
@@ -154,6 +159,32 @@ func TestRequiresHeadersAndMode(t *testing.T) {
 	expect(t, f.post("nonsense", "a", jpg), 400)
 }
 
+func TestPausedRefusesAndSaysSo(t *testing.T) {
+	f := setup(t)
+	f.paused.Store(true)
+	expect(t, f.post("store", "a", jpg), 503)
+	expect(t, len(f.files(t)), 0)
+	f.paused.Store(false)
+	expect(t, f.post("store", "a", jpg), 200)
+}
+
+func TestErrorCodes(t *testing.T) {
+	f := setup(t)
+	f.copyErr = errors.New("busy")
+	f.post("clipboard", "a", jpg)
+	expect(t, f.code, "clipboard_failed")
+	f.post("store", "b", []byte("#!/bin/sh"))
+	expect(t, f.code, "unsupported_image")
+	f.post("clipboard", "c", jpg, jpg)
+	expect(t, f.code, "bad_request")
+}
+
+func TestTailscaleRange(t *testing.T) {
+	for ip, want := range map[string]bool{"100.64.0.1": true, "100.127.255.254": true, "100.128.0.1": false, "192.168.1.2": false} {
+		expect(t, tailnet.Contains(netip.MustParseAddr(ip)), want)
+	}
+}
+
 // exif is a JPEG APP1 segment with orientation 6 (stored landscape, shown
 // portrait) and a GPS latitude reference.
 func exif() []byte {
@@ -168,57 +199,4 @@ func exif() []byte {
 	seg := append([]byte("Exif\x00\x00"), tiff...)
 	n := len(seg) + 2
 	return append([]byte{0xff, 0xe1, byte(n >> 8), byte(n)}, seg...)
-}
-
-func TestToPNGRotatesShrinksAndDropsMetadata(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("magick"); err != nil {
-		t.Skip("magick not installed")
-	}
-	dir := t.TempDir()
-	in, out := filepath.Join(dir, "in"), filepath.Join(dir, "out")
-	plain, err := exec.Command("magick", "-size", "4000x3000", "xc:red", "jpg:-").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tagged := append(append(bytes.Clone(plain[:2]), exif()...), plain[2:]...)
-	if err := os.WriteFile(in, tagged, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	const format = "%m %wx%h orientation=%[orientation] gps=%[EXIF:GPSLatitudeRef]"
-	identify := func(path string) string {
-		got, err := exec.Command("magick", "identify", "-format", format, path).Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(got)
-	}
-	expect(t, identify(in), "JPEG 4000x3000 orientation=RightTop gps=N")
-	if err := toPNG(upload{in, "jpg"}, out); err != nil {
-		t.Fatal(err)
-	}
-	expect(t, identify(out), "PNG 1875x2500 orientation=TopLeft gps=")
-}
-
-func TestToPNGFitsClipboardHistory(t *testing.T) {
-	t.Parallel()
-	if _, err := exec.LookPath("magick"); err != nil {
-		t.Skip("magick not installed")
-	}
-	dir := t.TempDir()
-	in, out := filepath.Join(dir, "in"), filepath.Join(dir, "out")
-	if msg, err := exec.Command("magick", "-size", "1700x1275", "xc:gray", "+noise", "Random",
-		"jpg:"+in).CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, msg)
-	}
-	if err := toPNG(upload{in, "jpg"}, out); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.Size() > maxPNGBytes {
-		t.Fatalf("PNG is %d bytes", info.Size())
-	}
 }

@@ -62,14 +62,14 @@ func copyToClipboard(u upload) error {
 	return nil
 }
 
-func notify(ok bool, msg string) {
+func notify(ok bool, title, _ string) {
 	icon, ms, colour := "1", "2000", "rgb(55aa55)"
 	if !ok {
 		icon, ms, colour = "3", "5000", "rgb(cc4444)"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err := exec.CommandContext(ctx, "hyprctl", "notify", icon, ms, colour, msg).Run(); err != nil {
+	if err := exec.CommandContext(ctx, "hyprctl", "notify", icon, ms, colour, title).Run(); err != nil {
 		log.Printf("hyprctl notify: %v", err)
 	}
 }
