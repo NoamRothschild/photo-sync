@@ -20,3 +20,6 @@ Needs JDK 21 and the Android SDK, with its path in `android/local.properties` (`
     cd android
     export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
     ./gradlew testDebugUnitTest installDebug
+
+To also test the app's networking against a real server, start one with
+`photo-sync -addr 127.0.0.1:18787 -store "$(mktemp -d)"` and set `PHOTO_SYNC_TEST_PORT=18787` for the tests.
