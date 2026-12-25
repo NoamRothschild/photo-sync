@@ -22,7 +22,9 @@ func toPNG(u upload, out string) error {
 		cmd := exec.CommandContext(ctx, "magick", u.format+":"+u.path+"[0]",
 			"-auto-orient", "-resize", fmt.Sprintf("%dx%d>", edge, edge), "-depth", "8", "+profile", "!icc,*",
 			"-define", "png:exclude-chunks=eXIf,tEXt,zTXt,iTXt,date",
-			"-define", "png:compression-level=4", "png:"+out)
+			// Run-length encoding is about twice as fast as the usual strategy here, at a similar size.
+			"-define", "png:compression-level=1", "-define", "png:compression-filter=5",
+			"-define", "png:compression-strategy=3", "png:"+out)
 		if msg, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("convert %s image: %w: %s", u.format, err, msg)
 		}
