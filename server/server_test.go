@@ -207,7 +207,7 @@ func TestToPNGFitsClipboardHistory(t *testing.T) {
 	}
 	dir := t.TempDir()
 	in, out := filepath.Join(dir, "in"), filepath.Join(dir, "out")
-	if msg, err := exec.Command("magick", "-size", "2100x1575", "-seed", "1", "plasma:blue-green",
+	if msg, err := exec.Command("magick", "-size", "1700x1275", "xc:gray", "+noise", "Random",
 		"jpg:"+in).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, msg)
 	}

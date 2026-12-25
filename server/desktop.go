@@ -20,7 +20,7 @@ func toPNG(u upload, out string) error {
 	defer cancel()
 	for _, edge := range []int{2500, 2048, 1600, 1280} {
 		cmd := exec.CommandContext(ctx, "magick", u.format+":"+u.path+"[0]",
-			"-auto-orient", "-resize", fmt.Sprintf("%dx%d>", edge, edge), "+profile", "!icc,*",
+			"-auto-orient", "-resize", fmt.Sprintf("%dx%d>", edge, edge), "-depth", "8", "+profile", "!icc,*",
 			"-define", "png:exclude-chunks=eXIf,tEXt,zTXt,iTXt,date",
 			"-define", "png:compression-level=4", "png:"+out)
 		if msg, err := cmd.CombinedOutput(); err != nil {
